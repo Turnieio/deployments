@@ -1,0 +1,207 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: turnieio
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: turnieio
+spec:
+  ports:
+    - port: 27017
+      targetPort: 27017
+  selector:
+    app: mongo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongo
+  namespace: turnieio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:6
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - name: mongo-persistent-storage
+              mountPath: /data/db
+      volumes:
+        - name: mongo-persistent-storage
+          emptyDir: {}  # Use a PVC for production
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: turnieio-gateway
+  namespace: turnieio
+spec:
+  serviceName: "gateway"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: gateway
+          image: fwawrzyniak/turnieio-gateway:0.3
+          imagePullPolicy: IfNotPresent  # Important for local images
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod            
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: turnieio-tournament
+  namespace: turnieio
+spec:
+  serviceName: "tournament"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tournament
+  template:
+    metadata:
+      labels:
+        app: tournament
+    spec:
+      containers:
+        - name: tournament
+          image: fwawrzyniak/turnieio-tournament:0.3
+          imagePullPolicy: IfNotPresent  # Important for local images
+          ports:
+            - containerPort: 8081
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod         
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: turnieio-scoreboard
+  namespace: turnieio
+spec:
+  serviceName: "scoreboard"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scoreboard
+  template:
+    metadata:
+      labels:
+        app: scoreboard
+    spec:
+      containers:
+        - name: scoreboard
+          image: fwawrzyniak/turnieio-scoreboard:0.4
+          imagePullPolicy: IfNotPresent  # Important for local images
+          ports:
+            - containerPort: 8083
+            - containerPort: 5005
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: JAVA_TOOL_OPTIONS
+              value: >-
+                -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      restartPolicy: Always    
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: turnieio
+spec:
+  type: NodePort
+  selector:
+    app: gateway
+  ports:
+    - name: gateway
+      protocol: TCP
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tournament
+  namespace: turnieio
+spec:
+  selector:
+    app: tournament
+  ports:
+    - name: tournament
+      protocol: TCP
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scoreboard
+  namespace: turnieio
+spec:
+  selector:
+    app: scoreboard
+  ports:
+    - name: scoreboard
+      protocol: TCP
+      port: 8083
+      targetPort: 8083
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: turnieio-frontend
+  namespace: turnieio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: fwawrzyniak/turnieio-frontend:0.3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: turnieio
+spec:
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
